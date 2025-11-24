@@ -1,0 +1,270 @@
+class No:
+    def __init__(self, m, eh_folha=False): # CORREÇÃO: False com maiúscula
+        self.m = m
+        self.eh_folha = eh_folha
+        self.chaves = []
+        self.filhos = []
+        self.proximo = None # Ponteiro para lista encadeada (só usado em folhas)
+
+    def is_full(self):
+        return len(self.chaves) == self.m - 1
+
+class ArvoreBmais:
+    def __init__(self, ordem):
+        if ordem < 3:
+            raise ValueError("A ordem da árvore B+ deve ser pelo menos 3.")
+        self.ordem = ordem
+        self.raiz = No(ordem, True)
+
+    def insercao(self, valor):
+        raiz = self.raiz
+        # Se a raiz estiver cheia, a árvore cresce para cima
+        if raiz.is_full():
+            nova_raiz = No(self.ordem, False)
+            nova_raiz.filhos.append(self.raiz)
+            self.raiz = nova_raiz
+
+            # Dividir a raiz antiga
+            self.__split_child(nova_raiz, 0)
+            self.__inserir_nao_cheio(nova_raiz, valor)
+        else:
+            self.__inserir_nao_cheio(raiz, valor)
+    
+    def __split_child(self, pai, i):
+        """Distingue se estamos dividindo um nó interno ou uma folha"""
+        filho = pai.filhos[i]
+        novo_no = No(self.ordem, filho.eh_folha)
+
+        # Indice do meio
+        meio = (self.ordem - 1) // 2
+
+        if filho.eh_folha:
+            # A chave mediana sobe (cópia)
+            chave_subindo = filho.chaves[meio]
+
+            # Divisão das chaves
+            # DIREITA: Fica com a chave do meio em diante (B+: dados ficam na folha)
+            novo_no.chaves = filho.chaves[meio:]
+            # ESQUERDA: Fica com as chaves anteriores ao meio
+            filho.chaves = filho.chaves[:meio]
+
+            # Linked List (conexão das folhas)
+            novo_no.proximo = filho.proximo
+            filho.proximo = novo_no
+
+        else:
+            # A chave mediana sobe e SAI do filho (Nó interno não guarda dados)
+            chave_subindo = filho.chaves[meio]
+
+            # Divisão das chaves
+            # Pula o meio [meio+1:] pois o meio subiu para ser o divisor no pai
+            novo_no.chaves = filho.chaves[meio+1:] 
+            filho.chaves = filho.chaves[:meio] 
+
+            # Divisão dos filhos
+            novo_no.filhos = filho.filhos[meio+1:]
+            filho.filhos = filho.filhos[:meio+1] 
+
+        # Inserção no Pai
+        pai.chaves.insert(i, chave_subindo)
+        pai.filhos.insert(i+1, novo_no)
+
+    def __inserir_nao_cheio(self, no, valor):
+        if no.eh_folha:
+            pos = 0
+            while pos < len(no.chaves) and valor > no.chaves[pos]:
+                pos += 1
+            # CORREÇÃO: era 'no.chave', o correto é 'no.chaves'
+            no.chaves.insert(pos, valor) 
+        else:
+            pos = 0
+            # CORREÇÃO: >= para garantir consistência (iguais à direita)
+            while pos < len(no.chaves) and valor >= no.chaves[pos]:
+                pos += 1
+            
+            # Split proativo
+            if no.filhos[pos].is_full():
+                self.__split_child(no, pos)
+                if valor >= no.chaves[pos]: # Verificação após split
+                    pos += 1
+
+            self.__inserir_nao_cheio(no.filhos[pos], valor)
+
+    def imprimir_sequencia(self):
+        """Imprime percorrendo apenas a lista encadeada."""
+        print("Lista Encadeada (Folhas): ", end="")
+        atual = self.raiz
+        # Desce tudo à esquerda
+        while not atual.eh_folha:
+            atual = atual.filhos[0]
+
+        # Percorre horizontalmente
+        while atual is not None:
+            print(f"{atual.chaves} -> ", end="")
+            atual = atual.proximo
+        print("Fim")
+
+    def busca(self, valor):
+        """Retorna True/False para o usuário final."""
+        # Filtra o retorno da tupla para apenas o booleano
+        no, encontrado = self.__busca_recursiva(self.raiz, valor)
+        return encontrado
+
+    def __busca_recursiva(self, no, valor):
+        # CORREÇÃO: removido o underscore de '_eh_folha'
+        if no.eh_folha:
+            if valor in no.chaves:
+                return no, True
+            else:
+                return no, False
+        else:
+            i = 0
+            while i < len(no.chaves) and valor >= no.chaves[i]:
+                i += 1
+            return self.__busca_recursiva(no.filhos[i], valor)
+
+    def remocao(self, valor):
+        if self.raiz is None:
+            return
+        
+        self.__remover_interno(None, self.raiz, valor)
+
+        # Ajuste de raiz se ficar vazia
+        if len(self.raiz.chaves) == 0:
+            if not self.raiz.eh_folha:
+                self.raiz = self.raiz.filhos[0]
+            else:
+                self.raiz = None # Árvore ficou vazia
+
+    def __remover_interno(self, pai, no, valor):
+        t = (self.ordem + 1) // 2
+        idx = 0
+        
+        # Encontra índice de descida ou remoção
+        while idx < len(no.chaves) and valor >= no.chaves[idx]:
+            if no.eh_folha and no.chaves[idx] == valor:
+                break
+            idx += 1
+        
+        # Ajuste fino para nós internos
+        if not no.eh_folha and (idx == len(no.chaves) or valor < no.chaves[idx]):
+            if idx > 0 and (idx == len(no.chaves) or valor < no.chaves[idx]):
+                idx -= 1
+
+        if no.eh_folha:
+            if valor in no.chaves:
+                no.chaves.remove(valor)
+            else:
+                # print("Valor não encontrado.") 
+                return
+        else:
+            if idx >= len(no.filhos):
+                idx = len(no.filhos) - 1
+            self.__remover_interno(no, no.filhos[idx], valor)
+
+        # Rebalanceamento (Backtracking)
+        if pai is not None:
+            if len(no.chaves) < t - 1:
+                meu_indice = -1
+                for i, filho in enumerate(pai.filhos):
+                    if filho == no:
+                        meu_indice = i
+                        break
+                self.__balancear(pai, meu_indice)
+    
+    def __balancear(self, pai, idx):
+        t = (self.ordem + 1) // 2
+        no = pai.filhos[idx]
+
+        # Tenta Esquerda
+        if idx > 0:
+            irmao_esq = pai.filhos[idx - 1]
+            if len(irmao_esq.chaves) >= t:
+                self.__borrow_from_left(pai, idx, no, irmao_esq)
+                return
+
+        # Tenta Direita
+        if idx < len(pai.filhos) - 1:
+            irmao_dir = pai.filhos[idx + 1]
+            if len(irmao_dir.chaves) >= t:
+                self.__borrow_from_right(pai, idx, no, irmao_dir)
+                return
+        
+        # Merge
+        if idx > 0:
+            self.__merge(pai, idx - 1)
+        else:
+            self.__merge(pai, idx)
+
+    def __borrow_from_left(self, pai, idx, no, irmao):
+        # 1. Chave emprestada sai do fim do irmão
+        chave_emprestada = irmao.chaves.pop()
+        
+        # CORREÇÃO LÓGICA: Separar Folha de Interno
+        if no.eh_folha:
+            # FOLHA: Simplesmente insere a chave e atualiza o pai
+            no.chaves.insert(0, chave_emprestada)
+            pai.chaves[idx - 1] = chave_emprestada # Pai apenas reflete o novo menor valor
+        else:
+            # INTERNO: Rotação (Pai desce, Irmão sobe)
+            chave_do_pai = pai.chaves[idx - 1]
+            pai.chaves[idx - 1] = chave_emprestada # Irmão sobe pro pai
+            no.chaves.insert(0, chave_do_pai) # Pai desce pro filho
+            no.filhos.insert(0, irmao.filhos.pop()) # Filho do irmão passa pra nós
+
+    def __borrow_from_right(self, pai, idx, no, irmao):
+        # 1. Chave emprestada sai do começo do irmão
+        chave_emprestada = irmao.chaves.pop(0)
+        
+        if no.eh_folha:
+            # FOLHA: Insere e atualiza pai com o PRÓXIMO valor do irmão
+            no.chaves.append(chave_emprestada)
+            if len(irmao.chaves) > 0:
+                pai.chaves[idx] = irmao.chaves[0] # Novo separador
+            # Se irmão ficou vazio no processo (raro mas possível no fluxo), o merge trataria depois
+        else:
+            # INTERNO: Rotação
+            chave_do_pai = pai.chaves[idx]
+            pai.chaves[idx] = chave_emprestada
+            no.chaves.append(chave_do_pai)
+            no.filhos.append(irmao.filhos.pop(0))
+
+    def __merge(self, pai, idx_esq):
+        esq = pai.filhos[idx_esq]
+        dir = pai.filhos[idx_esq + 1]
+
+        # Chave do pai que divide os dois
+        chave_pai = pai.chaves.pop(idx_esq)
+        pai.filhos.pop(idx_esq + 1)
+
+        if esq.eh_folha:
+            # CORREÇÃO: 'esq.chaves' (tinha typo cahves)
+            # Na B+ folha, descartamos a chave do pai (chave_pai), pois ela era cópia
+            esq.chaves.extend(dir.chaves)
+            esq.proximo = dir.proximo
+        else:
+            # Na B+ interno, a chave do pai desce para unir os nós
+            esq.chaves.append(chave_pai)
+            esq.chaves.extend(dir.chaves)
+            esq.filhos.extend(dir.filhos)
+
+# --- TESTE RÁPIDO ---
+if __name__ == "__main__":
+    print("Testando Árvore B+ completa...")
+    arvore = ArvoreBmais(ordem=3) # Ordem 3 cria splits e merges frequentes
+    
+    dados = [5, 10, 15, 20, 25, 30, 6, 7]
+    print(f"Inserindo: {dados}")
+    for v in dados:
+        arvore.insercao(v)
+    
+    arvore.imprimir_sequencia()
+    
+    print("\nRemovendo 20 e 5...")
+    arvore.remocao(20)
+    arvore.remocao(5)
+    
+    arvore.imprimir_sequencia()
+    
+    print(f"\nBusca por 15: {arvore.busca(15)}")
+    print(f"Busca por 99: {arvore.busca(99)}")
